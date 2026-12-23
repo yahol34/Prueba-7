@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feliz Navidad — Escena 3D Armónica</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #06040a;
+      color: #ede9fe;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      gap: 12px;
+    }
+    .frame {
+      position: relative;
+      width: min(98vw, 1180px);
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #352a4f;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88);
+      background: #000000;
+    }
+    #scene-canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+      background: #000000;
+    }
+    .envelope-prompt {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%) translateY(8px);
+      background: rgba(15, 11, 27, 0.88);
+      border: 1px solid #7c5cbd;
+      color: #ede9fe;
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      letter-spacing: 0.4px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      z-index: 5;
+    }
+    .envelope-prompt.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .card-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 4, 10, 0.8);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+      padding: 20px;
+      z-index: 10;
+    }
+    .card-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .letter {
+      background: linear-gradient(180deg, #171226 0%, #0f0b1b 100%);
+      color: #f3e8ff;
+      width: min(90%, 420px);
+      border-radius: 12px;
+      padding: 26px 24px;
+      text-align: center;
+      border: 1px solid #7c5cbd;
+      box-shadow: 0 0 36px rgba(139, 92, 246, 0.25);
+      transform: scale(0.9) translateY(14px);
+      transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .card-overlay.open .letter {
+      transform: scale(1) translateY(0);
+    }
+    .letter .seal {
+      font-size: 0.9rem;
+      color: #c4b5fd;
+      margin-bottom: 8px;
+      letter-spacing: 2px;
+    }
+    .letter h1 {
+      font-size: clamp(1.25rem, 3.5vw, 1.65rem);
+      color: #fde68a;
+      margin-bottom: 10px;
+    }
+    .letter p {
+      font-size: clamp(0.88rem, 2.2vw, 1rem);
+      line-height: 1.55;
+      color: #e2d9f3;
+      margin-bottom: 20px;
+    }
+    .btns, .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    button {
+      background: #6d48a8;
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+    button:hover { background: #7f57c2; transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+    button.soft {
+      background: #1c162e;
+      color: #e2d9f3;
+      border: 1px solid #3f335c;
+    }
+    button.soft:hover { background: #2b2147; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <canvas id="scene-canvas" width="960" height="640" aria-label="Escena navideña 3D con mapache entrando desde el fondo, 5 regalos variados, estrella en el árbol y carta simétrica"></canvas>
+    <div id="envelopePrompt" class="envelope-prompt">¿Deseas abrir el sobre?</div>
+    <div id="overlay" class="card-overlay">
+      <div class="letter">
+        <div class="seal">[ * · ✉ · * ]</div>
+        <h1>¡Feliz Navidad!</h1>
+        <p>Que disfrutes estos días al lado de tus seres queridos.</p>
+        <div class="btns">
+          <button id="replayCardBtn">Repetir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="replayBtn">Regresar</button>
+    <button id="openCardBtn" class="soft">Abrir</button>
+    <button id="audioBtn" class="soft" aria-pressed="false">Música: Off</button>
+  </div>
+
+  <script>
+    const W = 960;
+    const H = 640;
+    const HORIZON_Y = 408;
+    const VP_X = W * 0.56;
+    const INTRO_DURATION = 4.2;
+
+    const canvas = document.getElementById("scene-canvas");
+    const ctx = canvas.getContext("2d");
+
+    const overlay = document.getElementById("overlay");
+    const replayBtn = document.getElementById("replayBtn");
+    const replayCardBtn = document.getElementById("replayCardBtn");
+    const openCardBtn = document.getElementById("openCardBtn");
+    const promptEl = document.getElementById("envelopePrompt");
+
+    const stars = Array.from({ length: 150 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * (HORIZON_Y - 56),
+      r: 0.9 + Math.random() * 1.45,
+      phase: Math.random() * Math.PI * 2,
+      color: ["#e2e8f0", "#dbeafe", "#ddd6fe", "#fef3c7"][Math.floor(Math.random() * 4)]
+    }));
+
+    const snow = Array.from({ length: 105 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: 1.8 + Math.random() * 2.6,
+      speed: 30 + Math.random() * 46,
+      drift: 13 + Math.random() * 22,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    const houses = [
+      { cx: 380, baseY: 442, w: 62, h: 46, roofH: 29, wallCol: "#4f4668", sideCol: "#2b253d", roofLight: "#cbd5e1", roofDark: "#7b8ba1", hasChimney: false },
+      { cx: 246, baseY: 476, w: 90, h: 65, roofH: 39, wallCol: "#5c4f7a", sideCol: "#322a47", roofLight: "#dce3ec", roofDark: "#8594a8", hasChimney: true },
+      { cx: 112, baseY: 520, w: 110, h: 82, roofH: 48, wallCol: "#68598a", sideCol: "#382f4f", roofLight: "#e6ecf2", roofDark: "#8c9bb0", hasChimney: true },
+      { cx: 846, baseY: 504, w: 102, h: 76, roofH: 45, wallCol: "#625382", sideCol: "#352c4a", roofLight: "#e2e8f0", roofDark: "#8796ab", hasChimney: true }
+    ];
+
+    const ornamentColors = ["#fcd34d", "#c4b5fd", "#fda4af", "#93c5fd", "#fef08a"];
+
+    let elapsed = 0;
+    let lastTs = 0;
+
+    function towardVP(x, y, factor) {
+      return {
+        x: x + (VP_X - x) * factor,
+        y: y + (HORIZON_Y - y) * factor
+      };
+    }
+
+    function drawFullMoon(cx, cy, r) {
+      const moonGrad = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+      moonGrad.addColorStop(0, "#fffdf7");
+      moonGrad.addColorStop(0.6, "#e2e8f0");
+      moonGrad.addColorStop(1, "#8291a6");
+      ctx.fillStyle = moonGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      const craters = [
+        { dx: -0.32, dy: -0.18, cr: 0.24, a: 0.28 },
+        { dx: 0.22,  dy: -0.25, cr: 0.19, a: 0.24 },
+        { dx: -0.08, dy: 0.26,  cr: 0.22, a: 0.22 },
+        { dx: 0.34,  dy: 0.16,  cr: 0.14, a: 0.20 },
+        { dx: -0.45, dy: 0.14,  cr: 0.13, a: 0.18 },
+        { dx: 0.05,  dy: -0.05, cr: 0.12, a: 0.16 }
+      ];
+      craters.forEach(c => {
+        ctx.fillStyle = `rgba(90, 102, 124, ${c.a})`;
+        ctx.beginPath();
+        ctx.arc(cx + c.dx * r, cy + c.dy * r, c.cr * r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function drawStar(cx, cy, outerR, innerR, points, t) {
+      const pulse = 1 + Math.sin(t * 3.8) * 0.06;
+      const oR = outerR * pulse;
+      const iR = innerR * pulse;
+
+      const glow = ctx.createRadialGradient(cx, cy, iR * 0.3, cx, cy, oR * 2.1);
+      glow.addColorStop(0, "rgba(254, 240, 138, 0.85)");
+      glow.addColorStop(0.45, "rgba(253, 224, 71, 0.28)");
+      glow.addColorStop(1, "rgba(253, 224, 71, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, oR * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let i = 0; i < points * 2; i++) {
+        const r = i % 2 === 0 ? oR : iR;
+        const angle = (Math.PI * i) / points - Math.PI / 2;
+        const x = cx + Math.cos(angle) * r;
+        const y = cy + Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+
+      const starGrad = ctx.createRadialGradient(cx - 2, cy - 3, 2, cx, cy, oR);
+      starGrad.addColorStop(0, "#fffbeb");
+      starGrad.addColorStop(0.55, "#fde68a");
+      starGrad.addColorStop(1, "#eab308");
+      ctx.fillStyle = starGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = "#fef9c3";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    function drawHousePerspective(h, t, idx) {
+      const halfW = h.w / 2;
+      const xL = h.cx - halfW;
+      const xR = h.cx + halfW;
+      const yB = h.baseY;
+      const yT = h.baseY - h.h;
+      const apexX = h.cx;
+      const apexY = yT - h.roofH;
+
+      const depth = 0.22;
+      const showRight = h.cx < VP_X;
+      const sideX = showRight ? xR : xL;
+
+      const pB = towardVP(sideX, yB, depth);
+      const pT = towardVP(sideX, yT, depth);
+      const pApex = towardVP(apexX, apexY, depth);
+
+      ctx.fillStyle = "rgba(18, 22, 36, 0.36)";
+      ctx.beginPath();
+      ctx.moveTo(xL, yB);
+      ctx.lineTo(xR, yB);
+      ctx.lineTo(pB.x + 18, pB.y + 14);
+      ctx.lineTo(xL + 24, yB + 18);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = h.sideCol;
+      ctx.beginPath();
+      ctx.moveTo(sideX, yB);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.lineTo(pT.x, pT.y);
+      ctx.lineTo(sideX, yT);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = h.roofDark;
+      ctx.beginPath();
+      ctx.moveTo(sideX, yT);
+      ctx.lineTo(apexX, apexY);
+      ctx.lineTo(pApex.x, pApex.y);
+      ctx.lineTo(pT.x, pT.y);
+      ctx.closePath();
+      ctx.fill();
+
+      if (h.hasChimney) {
+        const chX = apexX + (showRight ? 16 : -24);
+        const chY = apexY + 2;
+        ctx.fillStyle = "#4b5563";
+        ctx.fillRect(chX, chY, 14, 26);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(chX - 2, chY, 18, 4.5);
+
+        for (let s = 0; s < 3; s++) {
+          const st = (t * 0.65 + s * 0.35 + idx * 0.2) % 1;
+          const sx = chX + 7 + Math.sin(t * 2 + s * 2) * 8 + st * 12;
+          const sy = chY - 9 - st * 36;
+          const sr = 4.5 + st * 8;
+          ctx.fillStyle = `rgba(218, 224, 236, ${(0.5 * (1 - st)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = h.wallCol;
+      ctx.fillRect(xL, yT, h.w, h.h);
+
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(xL, yB - 8, h.w, 8);
+
+      ctx.fillStyle = h.wallCol;
+      ctx.beginPath();
+      ctx.moveTo(xL, yT);
+      ctx.lineTo(apexX, apexY);
+      ctx.lineTo(xR, yT);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = h.roofLight;
+      ctx.lineWidth = 9.5;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(xL - 8, yT + 2);
+      ctx.lineTo(apexX, apexY - 2);
+      ctx.lineTo(xR + 8, yT + 2);
+      ctx.stroke();
+
+      const glow = 0.85 + 0.15 * Math.sin(t * 2 + idx);
+      ctx.fillStyle = `rgba(253, 230, 138, ${glow})`;
+      ctx.beginPath();
+      ctx.arc(apexX, yT - h.roofH * 0.38, Math.max(4.5, h.w * 0.08), 0, Math.PI * 2);
+      ctx.fill();
+
+      const winW = Math.max(11, Math.round(h.w * 0.18));
+      const winH = Math.max(13, Math.round(h.h * 0.25));
+      const winY = yT + Math.round(h.h * 0.24);
+      const winOffset = Math.round(h.w * 0.28);
+
+      [h.cx - winOffset - winW / 2, h.cx + winOffset - winW / 2].forEach(wx => {
+        ctx.fillStyle = `rgba(253, 230, 138, ${glow})`;
+        ctx.fillRect(wx, winY, winW, winH);
+        ctx.fillStyle = "#3f3259";
+        ctx.fillRect(wx + winW / 2 - 1.3, winY, 2.6, winH);
+        ctx.fillRect(wx, winY + winH / 2 - 1.3, winW, 2.6);
+      });
+
+      const dW = Math.max(13, Math.round(h.w * 0.2));
+      const dH = Math.max(18, Math.round(h.h * 0.38));
+      ctx.fillStyle = "#523326";
+      ctx.fillRect(h.cx - dW / 2, yB - dH, dW, dH);
+      ctx.fillStyle = "#fcd34d";
+      ctx.beginPath();
+      ctx.arc(h.cx + dW * 0.25, yB - dH * 0.45, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(253, 230, 138, ${(glow * 0.62).toFixed(2)})`;
+      const sw = towardVP(sideX, yT + h.h * 0.35, depth * 0.45);
+      ctx.fillRect(sw.x - 4, sw.y, 8, Math.max(9, winH * 0.75));
+    }
+
+    function drawTree3D(tx, baseY, t) {
+      ctx.fillStyle = "rgba(18, 22, 36, 0.34)";
+      ctx.beginPath();
+      ctx.ellipse(tx + 18, baseY + 7, 104, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#5c3d2e";
+      ctx.fillRect(tx - 17, baseY - 38, 17, 40);
+      ctx.fillStyle = "#7a523e";
+      ctx.fillRect(tx, baseY - 38, 17, 40);
+
+      const layers = [
+        { y: baseY - 26, w: 132, h: 120 },
+        { y: baseY - 96, w: 104, h: 108 },
+        { y: baseY - 162, w: 76, h: 98 },
+        { y: baseY - 224, w: 50, h: 86 }
+      ];
+      layers.forEach((l) => {
+        ctx.fillStyle = "#1f4f3f";
+        ctx.beginPath();
+        ctx.moveTo(tx, l.y - l.h);
+        ctx.lineTo(tx, l.y + 7);
+        ctx.lineTo(tx - l.w, l.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#31755c";
+        ctx.beginPath();
+        ctx.moveTo(tx, l.y - l.h);
+        ctx.lineTo(tx + l.w, l.y);
+        ctx.lineTo(tx, l.y + 7);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      const pairs = [
+        { dy: -54, dx: 70 },  { dy: -54, dx: -70 },
+        { dy: -78, dx: 29 },  { dy: -78, dx: -29 },
+        { dy: -122, dx: 56 }, { dy: -122, dx: -56 },
+        { dy: -146, dx: 20 }, { dy: -146, dx: -20 },
+        { dy: -196, dx: 38 }, { dy: -196, dx: -38 },
+        { dy: -242, dx: 18 }, { dy: -242, dx: -18 }
+      ];
+      pairs.forEach((p, i) => {
+        const col = ornamentColors[i % ornamentColors.length];
+        const ox = tx + p.dx;
+        const oy = baseY + p.dy;
+        const pulse = 0.85 + 0.25 * Math.sin(t * 3.6 + i * 0.9);
+
+        const glow = ctx.createRadialGradient(ox, oy, 1.5, ox, oy, 17 * pulse);
+        glow.addColorStop(0, col);
+        glow.addColorStop(0.45, "rgba(253, 230, 138, 0.35)");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 17 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 7.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#fffdf7";
+        ctx.beginPath();
+        ctx.arc(ox - 2.2, oy - 2.4, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      drawStar(tx, baseY - 314, 21, 9, 5, t);
+    }
+
+    // 5 regalos de diferentes tamaños/proporciones, todos con tapa sobresaliente, listón continuo en 3D y moño
+    function drawGiftsUnderTree() {
+      // 1. Clásico morado con listón dorado
+      drawWrappedGift(600, 526, 40, 30, 12, "#7c5cbd", "#523a82", "#8e70cc", "#fde68a");
+      // 2. Caja pizarra-lavanda mediana (reemplaza el cilindro) con tapa y moño lila
+      drawWrappedGift(650, 530, 36, 26, 11, "#5b527a", "#3a3352", "#6d638f", "#ddd6fe");
+      // 3. Alto elegante azul/índigo con moño plateado
+      drawWrappedGift(694, 504, 34, 52, 13, "#4f46e5", "#312e81", "#6366f1", "#e2e8f0");
+      // 4. Compacto ciruela con moño lavanda
+      drawWrappedGift(736, 528, 38, 28, 12, "#6d3b5e", "#46233c", "#834872", "#ede9fe");
+      // 5. Rectangular ancho plata-hielo (reemplaza el de rayas) con moño morado sobrio
+      drawWrappedGift(782, 524, 44, 30, 12, "#cbd5e1", "#7c8ba1", "#e2e8f0", "#6d48a8");
+    }
+
+    function drawRibbonBow(cx, cy, color) {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
+      ctx.lineWidth = 0.8;
+
+      // Lazo izquierdo
+      ctx.beginPath();
+      ctx.ellipse(cx - 7, cy - 3.5, 7.5, 4.2, -0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Lazo derecho
+      ctx.beginPath();
+      ctx.ellipse(cx + 7, cy - 3.5, 7.5, 4.2, 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Nudo central
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 1.5, 3.8, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawWrappedGift(x, y, w, h, d, frontCol, sideCol, topCol, ribbonCol) {
+      const dx = d;
+      const dy = -d * 0.5;
+      const lidH = 9;
+      const ov = 2.5; // sobresaliente de la tapa
+
+      // Sombra en la nieve
+      ctx.fillStyle = "rgba(15, 23, 42, 0.26)";
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.58 + dx * 0.3, y + h + 2, w * 0.68, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // --- CUERPO DE LA CAJA ---
+      ctx.fillStyle = frontCol;
+      ctx.fillRect(x, y, w, h);
+
+      ctx.fillStyle = sideCol;
+      ctx.beginPath();
+      ctx.moveTo(x + w, y);
+      ctx.lineTo(x + w + dx, y + dy);
+      ctx.lineTo(x + w + dx, y + h + dy);
+      ctx.lineTo(x + w, y + h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Listón vertical en el frente
+      const rW = 6.5;
+      ctx.fillStyle = ribbonCol;
+      ctx.fillRect(x + w / 2 - rW / 2, y, rW, h);
+
+      // Listón vertical en el costado
+      ctx.beginPath();
+      ctx.moveTo(x + w + dx * 0.38, y + dy * 0.38);
+      ctx.lineTo(x + w + dx * 0.62, y + dy * 0.62);
+      ctx.lineTo(x + w + dx * 0.62, y + h + dy * 0.62);
+      ctx.lineTo(x + w + dx * 0.38, y + h + dy * 0.38);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sombra sutil debajo de la tapa
+      ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+      ctx.fillRect(x, y + lidH - 1, w, 3);
+
+      // --- TAPA SOBRESALIENTE ---
+      const lx = x - ov;
+      const lw = w + ov * 2;
+      const ly = y - 1;
+
+      // Frente de la tapa
+      ctx.fillStyle = frontCol;
+      ctx.fillRect(lx, ly, lw, lidH);
+
+      // Costado de la tapa
+      ctx.fillStyle = sideCol;
+      ctx.beginPath();
+      ctx.moveTo(lx + lw, ly);
+      ctx.lineTo(lx + lw + dx, ly + dy);
+      ctx.lineTo(lx + lw + dx, ly + lidH + dy);
+      ctx.lineTo(lx + lw, ly + lidH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cara superior de la tapa
+      ctx.fillStyle = topCol;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx + dx, ly + dy);
+      ctx.lineTo(lx + lw + dx, ly + dy);
+      ctx.lineTo(lx + lw, ly);
+      ctx.closePath();
+      ctx.fill();
+
+      // Listón en el frente de la tapa
+      ctx.fillStyle = ribbonCol;
+      ctx.fillRect(x + w / 2 - rW / 2, ly, rW, lidH);
+
+      // Listón en el costado de la tapa
+      ctx.beginPath();
+      ctx.moveTo(lx + lw + dx * 0.38, ly + dy * 0.38);
+      ctx.lineTo(lx + lw + dx * 0.62, ly + dy * 0.62);
+      ctx.lineTo(lx + lw + dx * 0.62, ly + lidH + dy * 0.62);
+      ctx.lineTo(lx + lw + dx * 0.38, ly + lidH + dy * 0.38);
+      ctx.closePath();
+      ctx.fill();
+
+      // Listón cruzado sobre la cara superior de la tapa
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2 - rW / 2, ly);
+      ctx.lineTo(x + w / 2 - rW / 2 + dx, ly + dy);
+      ctx.lineTo(x + w / 2 + rW / 2 + dx, ly + dy);
+      ctx.lineTo(x + w / 2 + rW / 2, ly);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(lx + dx * 0.38, ly + dy * 0.38);
+      ctx.lineTo(lx + lw + dx * 0.38, ly + dy * 0.38);
+      ctx.lineTo(lx + lw + dx * 0.62, ly + dy * 0.62);
+      ctx.lineTo(lx + dx * 0.62, ly + dy * 0.62);
+      ctx.closePath();
+      ctx.fill();
+
+      // Moño en el centro de la tapa
+      drawRibbonBow(x + w / 2 + dx * 0.5, ly + dy * 0.5, ribbonCol);
+    }
+
+    function drawEnvelope(ex, ey, angle = 0) {
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(angle);
+      const w = 52;
+      const h = 32;
+      const x0 = -w / 2;
+      const y0 = -h / 2;
+
+      // Sombra suave del sobre
+      ctx.fillStyle = "rgba(15, 23, 42, 0.25)";
+      ctx.fillRect(x0 + 2, y0 + 3, w, h);
+
+      // Cuerpo base del sobre
+      const bodyGrad = ctx.createLinearGradient(0, y0, 0, y0 + h);
+      bodyGrad.addColorStop(0, "#fffdf9");
+      bodyGrad.addColorStop(1, "#ede4f7");
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.roundRect(x0, y0, w, h, 3);
+      ctx.fill();
+
+      // Dobleces inferiores en V (perspectiva interior)
+      ctx.strokeStyle = "#cbbad9";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x0 + 1, y0 + h - 1);
+      ctx.lineTo(0, y0 + h * 0.44);
+      ctx.lineTo(x0 + w - 1, y0 + h - 1);
+      ctx.stroke();
+
+      // Solapa superior abierta/plegada en V
+      ctx.fillStyle = "#f5effc";
+      ctx.beginPath();
+      ctx.moveTo(x0 + 1, y0 + 1);
+      ctx.lineTo(0, y0 + h * 0.56);
+      ctx.lineTo(x0 + w - 1, y0 + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#b9a3d4";
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+
+      // Borde exterior
+      ctx.strokeStyle = "#9d84bd";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(x0, y0, w, h, 3);
+      ctx.stroke();
+
+      // Sello morado circular con brillo dorado sutil
+      ctx.fillStyle = "#7c3aed";
+      ctx.beginPath();
+      ctx.arc(0, y0 + h * 0.56, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawSnowman(sx, baseY, scale = 1, scarfCol = "#8b5cf6", hatCol = "#2e2447", facing = 1) {
+      ctx.save();
+      ctx.translate(sx, baseY);
+      ctx.scale(scale, scale);
+
+      // Sombra
+      ctx.fillStyle = "rgba(18, 22, 36, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(2, 3, 22, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bola inferior
+      const g1 = ctx.createRadialGradient(-5, -14, 3, 0, -14, 21);
+      g1.addColorStop(0, "#ffffff");
+      g1.addColorStop(1, "#cbd5e1");
+      ctx.fillStyle = g1;
+      ctx.beginPath();
+      ctx.arc(0, -14, 19, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bola media
+      const g2 = ctx.createRadialGradient(-4, -38, 2, 0, -38, 15);
+      g2.addColorStop(0, "#ffffff");
+      g2.addColorStop(1, "#cbd5e1");
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.arc(0, -38, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cabeza
+      const g3 = ctx.createRadialGradient(-3, -58, 2, 0, -58, 12);
+      g3.addColorStop(0, "#ffffff");
+      g3.addColorStop(1, "#d8e1eb");
+      ctx.fillStyle = g3;
+      ctx.beginPath();
+      ctx.arc(0, -58, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bufanda
+      ctx.fillStyle = scarfCol;
+      ctx.fillRect(-12, -50, 24, 5.5);
+      ctx.fillRect(facing * 4, -47, 5, 11);
+
+      // Sombrero de copa
+      ctx.fillStyle = hatCol;
+      ctx.fillRect(-13, -67, 26, 3.5);
+      ctx.fillRect(-8.5, -80, 17, 13.5);
+      ctx.fillStyle = scarfCol;
+      ctx.fillRect(-8.5, -70, 17, 2.8);
+
+      // Ojos y nariz de zanahoria
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(facing * 3.5 - 3, -60, 1.5, 0, Math.PI * 2);
+      ctx.arc(facing * 3.5 + 3.5, -60, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath();
+      ctx.moveTo(facing * 2, -57.5);
+      ctx.lineTo(facing * 11, -55.8);
+      ctx.lineTo(facing * 2, -54.2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Botones
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(facing * 2, -41, 1.7, 0, Math.PI * 2);
+      ctx.arc(facing * 2, -34, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawCampfire(cx, baseY, t, scale = 0.82) {
+      ctx.save();
+      ctx.translate(cx, baseY);
+      ctx.scale(scale, scale);
+
+      // Resplandor cálido en la nieve
+      const glow = ctx.createRadialGradient(0, -14, 4, 0, -14, 68);
+      glow.addColorStop(0, "rgba(251, 146, 60, 0.45)");
+      glow.addColorStop(0.55, "rgba(168, 85, 247, 0.14)");
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -14, 68, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Piedras alrededor de la fogata
+      const stones = [-26, -16, -5, 7, 18, 27];
+      stones.forEach((sx, i) => {
+        ctx.fillStyle = i % 2 === 0 ? "#475569" : "#334155";
+        ctx.beginPath();
+        ctx.ellipse(sx, 0, 6.5, 4.2, (i - 2.5) * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Leños cruzados
+      ctx.save();
+      ctx.translate(-4, -3);
+      ctx.rotate(-0.28);
+      ctx.fillStyle = "#5c3d2e";
+      ctx.fillRect(-20, -4, 40, 8);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(4, -3);
+      ctx.rotate(0.28);
+      ctx.fillStyle = "#7a523e";
+      ctx.fillRect(-20, -4, 40, 8);
+      ctx.restore();
+
+      // Llamas animadas
+      const flicker = Math.sin(t * 11) * 3.5;
+      const flicker2 = Math.cos(t * 14 + 1.2) * 2.5;
+
+      ctx.fillStyle = "#ea580c";
+      ctx.beginPath();
+      ctx.moveTo(-16, -4);
+      ctx.quadraticCurveTo(-18, -26, -2 + flicker2, -40 + flicker);
+      ctx.quadraticCurveTo(14, -24, 16, -4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#f59e0b";
+      ctx.beginPath();
+      ctx.moveTo(-11, -4);
+      ctx.quadraticCurveTo(-11, -21, 1 + flicker, -31 + flicker2);
+      ctx.quadraticCurveTo(10, -19, 11, -4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.moveTo(-5, -4);
+      ctx.quadraticCurveTo(-4, -14, 0, -20 + flicker2 * 0.6);
+      ctx.quadraticCurveTo(5, -13, 5, -4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Chispas suaves
+      for (let i = 0; i < 4; i++) {
+        const p = (t * 0.7 + i * 0.27) % 1;
+        const sx = Math.sin(t * 3 + i * 2) * 14 + (i - 1.5) * 6;
+        const sy = -24 - p * 34;
+        ctx.fillStyle = `rgba(253, 224, 71, ${(0.75 * (1 - p)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawRedPanda(px, py, groundY, t, scale = 1, facing = -1) {
+      ctx.save();
+      ctx.translate(px, groundY);
+      ctx.scale(scale * facing, scale);
+      const localY = py - groundY;
+
+      // Sombra
+      ctx.fillStyle = "rgba(18, 22, 36, 0.30)";
+      ctx.beginPath();
+      ctx.ellipse(0, 7, 40, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cola anillada cobriza
+      ctx.save();
+      ctx.translate(-26, localY + 11);
+      ctx.rotate(-0.28 + Math.sin(t * 2.8 + 0.7) * 0.09);
+      ctx.fillStyle = "#c2410c";
+      ctx.beginPath();
+      ctx.ellipse(-22, 0, 34, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fdba74";
+      ctx.fillRect(-38, -11, 6, 22);
+      ctx.fillRect(-24, -12, 6, 24);
+      ctx.fillRect(-10, -10, 6, 20);
+      ctx.restore();
+
+      // Cuerpo
+      const bodyGrad = ctx.createRadialGradient(8, localY + 4, 5, 0, localY + 11, 38);
+      bodyGrad.addColorStop(0, "#ea580c");
+      bodyGrad.addColorStop(1, "#7c2d12");
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, localY + 11, 34, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Patas oscuras
+      ctx.fillStyle = "#271815";
+      ctx.beginPath();
+      ctx.ellipse(-16, localY + 32, 8.5, 5.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(15, localY + 32, 8.5, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bufanda verde esmeralda suave
+      ctx.fillStyle = "#34d399";
+      ctx.fillRect(2, localY - 5, 36, 9);
+
+      // Orejas triangulares con interior crema
+      ctx.fillStyle = "#9a3412";
+      ctx.beginPath();
+      ctx.moveTo(6, localY - 34);
+      ctx.lineTo(14, localY - 52);
+      ctx.lineTo(23, localY - 37);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(28, localY - 37);
+      ctx.lineTo(37, localY - 52);
+      ctx.lineTo(44, localY - 34);
+      ctx.fill();
+
+      ctx.fillStyle = "#fff7ed";
+      ctx.beginPath();
+      ctx.moveTo(10, localY - 37);
+      ctx.lineTo(14, localY - 46);
+      ctx.lineTo(19, localY - 38);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(31, localY - 38);
+      ctx.lineTo(37, localY - 46);
+      ctx.lineTo(41, localY - 37);
+      ctx.fill();
+
+      // Cabeza
+      const headGrad = ctx.createRadialGradient(25, localY - 26, 4, 24, localY - 23, 27);
+      headGrad.addColorStop(0, "#fb923c");
+      headGrad.addColorStop(1, "#9a3412");
+      ctx.fillStyle = headGrad;
+      ctx.beginPath();
+      ctx.ellipse(24, localY - 23, 26, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Manchas blancas características en mejillas y sobre los ojos
+      ctx.fillStyle = "#fff7ed";
+      ctx.beginPath();
+      ctx.ellipse(15, localY - 20, 6.5, 5, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(35, localY - 20, 6.5, 5, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(16, localY - 31, 4.5, 3, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(34, localY - 31, 4.5, 3, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ojos
+      ctx.fillStyle = "#1c1917";
+      ctx.beginPath();
+      ctx.arc(17, localY - 24, 3.6, 0, Math.PI * 2);
+      ctx.arc(33, localY - 24, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(16, localY - 25.2, 1.3, 0, Math.PI * 2);
+      ctx.arc(32, localY - 25.2, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hocico y nariz
+      ctx.fillStyle = "#fff7ed";
+      ctx.beginPath();
+      ctx.ellipse(25, localY - 15, 9, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1c1917";
+      ctx.beginPath();
+      ctx.ellipse(25, localY - 18, 3.8, 2.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawRaccoon(px, py, groundY, t, scale = 1, scarfCol = "#e11d48", tailCol = "#fbbf24") {
+      ctx.save();
+      ctx.translate(px, groundY);
+      ctx.scale(scale, scale);
+      const localY = py - groundY;
+
+      ctx.fillStyle = "rgba(18, 22, 36, 0.32)";
+      ctx.beginPath();
+      ctx.ellipse(0, 7, 44, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(-32, localY + 12);
+      ctx.rotate(-0.35 + Math.sin(t * 3.2) * 0.1);
+      ctx.beginPath();
+      ctx.ellipse(-22, 0, 38, 15, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#64748b";
+      ctx.fill();
+      ctx.clip();
+
+      const stripes = [-44, -28, -12, 4];
+      ctx.fillStyle = "#1e293b";
+      stripes.forEach(sx => {
+        ctx.fillRect(sx, -20, 9, 40);
+      });
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(-35, -20, 7, 40);
+      ctx.fillRect(-19, -20, 7, 40);
+      ctx.restore();
+
+      const bodyGrad = ctx.createRadialGradient(10, localY, 6, 0, localY + 11, 42);
+      bodyGrad.addColorStop(0, "#718096");
+      bodyGrad.addColorStop(1, "#4a5568");
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, localY + 11, 38, 27, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#edf2f7";
+      ctx.beginPath();
+      ctx.ellipse(14, localY + 14, 18, 16, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#2d3748";
+      ctx.beginPath();
+      ctx.ellipse(-18, localY + 34, 9, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(16, localY + 34, 9, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = scarfCol;
+      ctx.fillRect(2, localY - 6, 42, 11);
+      ctx.fillStyle = tailCol;
+      ctx.fillRect(6, localY + 3, 10, 14);
+
+      ctx.fillStyle = "#2d3748";
+      ctx.beginPath();
+      ctx.moveTo(3, localY - 37);
+      ctx.lineTo(13, localY - 57);
+      ctx.lineTo(23, localY - 40);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(28, localY - 40);
+      ctx.lineTo(39, localY - 57);
+      ctx.lineTo(48, localY - 37);
+      ctx.fill();
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.moveTo(8, localY - 40);
+      ctx.lineTo(13, localY - 51);
+      ctx.lineTo(19, localY - 41);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(31, localY - 41);
+      ctx.lineTo(38, localY - 51);
+      ctx.lineTo(43, localY - 40);
+      ctx.fill();
+
+      const headGrad = ctx.createRadialGradient(28, localY - 30, 4, 25, localY - 25, 29);
+      headGrad.addColorStop(0, "#94a3b8");
+      headGrad.addColorStop(1, "#4a5568");
+      ctx.fillStyle = headGrad;
+      ctx.beginPath();
+      ctx.ellipse(25, localY - 25, 28, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#f1f5f9";
+      ctx.beginPath();
+      ctx.ellipse(4, localY - 20, 9, 7, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(46, localY - 20, 9, 7, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.ellipse(15, localY - 26, 11, 8, -0.12, 0, Math.PI * 2);
+      ctx.ellipse(36, localY - 26, 11, 8, 0.12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(16, localY - 26, 4.3, 0, Math.PI * 2);
+      ctx.arc(35, localY - 26, 4.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(14.7, localY - 27.5, 1.5, 0, Math.PI * 2);
+      ctx.arc(33.7, localY - 27.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.ellipse(25.5, localY - 15.5, 12, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.ellipse(25.5, localY - 18.5, 4.6, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath();
+      ctx.ellipse(24.3, localY - 19.4, 1.4, 0.9, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(25.5, localY - 15.5);
+      ctx.lineTo(25.5, localY - 13);
+      ctx.moveTo(25.5, localY - 13);
+      ctx.quadraticCurveTo(22, localY - 10.5, 19.5, localY - 12.8);
+      ctx.moveTo(25.5, localY - 13);
+      ctx.quadraticCurveTo(29, localY - 10.5, 31.5, localY - 12.8);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawScene(t, dt) {
+      const introProg = Math.min(1, t / INTRO_DURATION);
+      const easedIntro = 1 - Math.pow(1 - introProg, 2.2);
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.globalAlpha = easedIntro;
+
+      stars.forEach(s => {
+        const a = 0.28 + 0.72 * Math.abs(Math.sin(t * 1.8 + s.phase));
+        ctx.globalAlpha = easedIntro * a;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = easedIntro;
+
+      drawFullMoon(204, 118, 56);
+
+      ctx.fillStyle = "#19182e";
+      ctx.beginPath();
+      ctx.moveTo(0, HORIZON_Y);
+      ctx.quadraticCurveTo(224, 298, 496, HORIZON_Y - 18);
+      ctx.quadraticCurveTo(734, 282, W, HORIZON_Y - 7);
+      ctx.lineTo(W, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+
+      const ground = ctx.createLinearGradient(0, HORIZON_Y, 0, H);
+      ground.addColorStop(0, "#5e6c80");
+      ground.addColorStop(0.32, "#aebcce");
+      ground.addColorStop(1, "#dce4ee");
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, HORIZON_Y, W, H - HORIZON_Y);
+
+      ctx.fillStyle = "#7c8ba1";
+      ctx.beginPath();
+      ctx.moveTo(VP_X - 16, HORIZON_Y);
+      ctx.lineTo(VP_X + 16, HORIZON_Y);
+      ctx.lineTo(W * 0.72, H);
+      ctx.lineTo(W * 0.30, H);
+      ctx.closePath();
+      ctx.fill();
+
+      houses.forEach((h, idx) => drawHousePerspective(h, t, idx));
+
+      // Muñecos de nieve para dar vida a los costados
+      drawSnowman(322, 542, 0.78, "#dc2626", "#2b2240", 1);
+      drawSnowman(566, 464, 0.56, "#16a34a", "#241d38", -1);
+      drawSnowman(872, 568, 0.84, "#0284c7", "#2b2240", -1);
+
+      drawTree3D(716, 548, t);
+      drawGiftsUnderTree();
+
+      // El mapache espera a que termine la transición de entrada (INTRO_DURATION)
+      const actionT = Math.max(0, t - INTRO_DURATION);
+      const walkDuration = 4.6;
+      const pickTime = 5.1;
+      const progress = Math.min(1, actionT / walkDuration);
+      const easedWalk = 1 - Math.pow(1 - progress, 1.45);
+
+      const startX = VP_X - 125;
+      const endX = 482;
+      const px = startX + easedWalk * (endX - startX);
+
+      const startGroundY = HORIZON_Y + 34;
+      const endGroundY = 582;
+      const groundY = startGroundY + easedWalk * (endGroundY - startGroundY);
+
+      const scale = 0.42 + easedWalk * 0.58;
+      const holding = actionT >= pickTime;
+
+      if (!holding) {
+        // El sobre cae suavemente desde las ramas del árbol (x=686, y=380) hasta el suelo (560, 574)
+        const fallStart = 0.25;
+        const fallDur = 2.0;
+        const fallProg = Math.max(0, Math.min(1, (actionT - fallStart) / fallDur));
+        const easeFall = 1 - Math.pow(1 - fallProg, 2.2);
+
+        const startEx = 686;
+        const startEy = 380;
+        const endEx = 560;
+        const endEy = 574;
+
+        const sway = fallProg > 0 && fallProg < 1 ? Math.sin(fallProg * Math.PI * 3) * 18 * (1 - fallProg) : 0;
+        const ex = startEx + easeFall * (endEx - startEx) + sway;
+        const ey = startEy + easeFall * (endEy - startEy);
+        const angle = fallProg > 0 && fallProg < 1 ? Math.sin(fallProg * Math.PI * 3) * 0.28 * (1 - fallProg) : 0;
+
+        drawEnvelope(ex, ey, angle);
+      }
+
+      const isWalking = actionT > 0 && progress < 1;
+      const bob = isWalking ? Math.abs(Math.sin(actionT * 9.5)) * 5.5 * scale : 0;
+      const py = groundY - 42 * scale - bob;
+
+      // Lado izquierdo: fogata, mapache compañero y panda rojo calentándose
+      const fireWarmBounce = Math.abs(Math.sin(t * 2.2)) * 2.0;
+      drawCampfire(168, 598, t, 0.86);
+      drawRaccoon(110, 562 - fireWarmBounce, 596, t * 0.9 + 0.5, 0.76, "#e11d48", "#fbbf24");
+      drawRedPanda(238, 566 - Math.abs(Math.sin(t * 2.2 + 1.4)) * 2.0, 600, t * 0.9, 0.78, -1);
+
+      drawRaccoon(px, py, groundY, t, scale, "#8b5cf6", "#c4b5fd");
+
+      if (holding) drawEnvelope(px + 64 * scale, py - 6 * scale + Math.sin(t * 4) * 2.5);
+
+      snow.forEach(f => {
+        f.y += f.speed * dt;
+        f.x += Math.sin(t + f.phase) * f.drift * dt;
+        if (f.y > H) { f.y = -4; f.x = Math.random() * W; }
+        ctx.fillStyle = "rgba(235, 241, 248, 0.88)";
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    function loop(now) {
+      if (!lastTs) lastTs = now;
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      elapsed += dt;
+
+      drawScene(elapsed, dt);
+
+      const actionT = Math.max(0, elapsed - INTRO_DURATION);
+      const holding = actionT >= 5.1;
+      if (promptEl) {
+        promptEl.classList.toggle("visible", holding && !overlay.classList.contains("open"));
+      }
+      requestAnimationFrame(loop);
+    }
+
+    function replay() {
+      elapsed = 0;
+      overlay.classList.remove("open");
+    }
+
+    const audioBtn = document.getElementById("audioBtn");
+    let audioCtx = null;
+    let ambientTimer = null;
+    let masterGain = null;
+    let musicOn = false;
+
+    // Melodía navideña tipo celesta/cajita musical en Web Audio (sin archivos externos)
+    const carolSteps = [
+      // "Silent Night" / Noche de Paz (frase 1)
+      { f: 392.00, d: 1.15 }, { f: 440.00, d: 0.45 }, { f: 392.00, d: 1.45 }, { f: 329.63, d: 1.65 },
+      // frase 2
+      { f: 392.00, d: 1.15 }, { f: 440.00, d: 0.45 }, { f: 392.00, d: 1.45 }, { f: 329.63, d: 1.65 },
+      // frase 3
+      { f: 587.33, d: 1.35 }, { f: 587.33, d: 0.85 }, { f: 493.88, d: 1.65 },
+      // frase 4
+      { f: 523.25, d: 1.35 }, { f: 523.25, d: 0.85 }, { f: 392.00, d: 1.65 },
+      // frase 5
+      { f: 440.00, d: 1.35 }, { f: 440.00, d: 0.85 }, { f: 523.25, d: 1.15 }, { f: 493.88, d: 0.55 }, { f: 440.00, d: 1.25 },
+      // frase 6
+      { f: 392.00, d: 1.15 }, { f: 440.00, d: 0.45 }, { f: 392.00, d: 1.25 }, { f: 329.63, d: 1.55 },
+      // cierre suave
+      { f: 293.66, d: 1.2 },  { f: 392.00, d: 2.2 }
+    ];
+    let stepIdx = 0;
+
+    function playBellNote(freq, dur) {
+      if (!audioCtx || !masterGain || !musicOn) return;
+      const now = audioCtx.currentTime;
+
+      // Fundamental tipo campana/celesta
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+
+      // Armónico suave de cajita musical
+      const overtone = audioCtx.createOscillator();
+      const overGain = audioCtx.createGain();
+      overtone.type = "triangle";
+      overtone.frequency.setValueAtTime(freq * 2, now);
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(1900, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.055, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.55, dur * 1.35));
+
+      overGain.gain.setValueAtTime(0.0001, now);
+      overGain.gain.linearRampToValueAtTime(0.014, now + 0.02);
+      overGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.35, dur * 0.75));
+
+      osc.connect(filter);
+      overtone.connect(filter);
+      filter.connect(gain);
+      overGain.connect(gain);
+      gain.connect(masterGain);
+
+      osc.start(now);
+      overtone.start(now);
+      osc.stop(now + Math.max(0.6, dur * 1.4));
+      overtone.stop(now + Math.max(0.4, dur * 0.8));
+    }
+
+    function scheduleNextCarolNote() {
+      if (!musicOn) return;
+      const note = carolSteps[stepIdx % carolSteps.length];
+      stepIdx++;
+      playBellNote(note.f, note.d);
+      ambientTimer = setTimeout(scheduleNextCarolNote, Math.round(note.d * 1000));
+    }
+
+    function toggleMusic() {
+      if (!musicOn) {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        musicOn = true;
+        stepIdx = 0;
+        masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+        masterGain.gain.setTargetAtTime(0.9, audioCtx.currentTime, 0.2);
+        scheduleNextCarolNote();
+        audioBtn.textContent = "Música: On";
+        audioBtn.setAttribute("aria-pressed", "true");
+      } else {
+        musicOn = false;
+        if (ambientTimer) {
+          clearTimeout(ambientTimer);
+          ambientTimer = null;
+        }
+        if (masterGain && audioCtx) {
+          masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.18);
+        }
+        audioBtn.textContent = "Música: Off";
+        audioBtn.setAttribute("aria-pressed", "false");
+      }
+    }
+
+    replayBtn.addEventListener("click", replay);
+    replayCardBtn.addEventListener("click", replay);
+    openCardBtn.addEventListener("click", () => overlay.classList.add("open"));
+    audioBtn.addEventListener("click", toggleMusic);
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
